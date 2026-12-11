@@ -1,68 +1,56 @@
+"""Convert every CSV file in a folder to an Excel (.xlsx) workbook.
+
+Usage:
+    python csv2excel.py <input_folder> [-o OUTPUT_FOLDER]
+
+Author: Alejandro (Alex) Cortez, Syntengro Vision
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
 import pandas as pd
-import os
-import glob
 
-def convert_cv_to_excel(cv_folder, output_folder="excel_output"):
-    """
-    Converts all CSV files in a given folder to Excel files.
 
-    Args:
-        cv_folder: Path to the folder containing CSV files.
-        output_folder: Path to the folder where Excel files will be saved.
-                       Defaults to "excel_output" in the same directory.
-    """
-
-    # Check if the output folder exists. If not, create it
-    if not os.path.exists(output_folder):
-        os.makedirs(output_folder) # Create output folder if it doesn't exist
-
-    # Use glob to get a list of all CSV files in the input folder
-    csv_files = glob.glob(os.path.join(cv_folder, "*.csv"))
-
-    # Check if any CSV files were found.
+def convert_csv_to_excel(csv_folder: Path, output_folder: Path) -> int:
+    """Convert all ``*.csv`` files in ``csv_folder``. Returns the number converted."""
+    csv_files = sorted(csv_folder.glob("*.csv"))
     if not csv_files:
-        print(f"No CSV files found in: {cv_folder}")
-        return
+        print(f"No CSV files found in: {csv_folder}")
+        return 0
 
-    # Iterate through each CSV file.
+    output_folder.mkdir(parents=True, exist_ok=True)
+    converted = 0
     for csv_file in csv_files:
+        excel_file = output_folder / f"{csv_file.stem}.xlsx"
         try:
-            # Read the CSV file into a pandas DataFrame.
-            df = pd.read_csv(csv_file)
-            
-            # Extract the base filename (without extension).
-            base_name = os.path.splitext(os.path.basename(csv_file))[0]
-            
-            # Create the output Excel filename.
-            excel_file = os.path.join(output_folder, f"{base_name}.xlsx")
-            
-            # Save the DataFrame to an Excel file (without the index).
-            df.to_excel(excel_file, index=False)
-            
-            # Print a success message.
-            print(f"Converted: {csv_file} to {excel_file}")
-            
-        except pd.errors.ParserError as e:
-            # Handle errors that occur during CSV parsing (e.g., malformed CSV).
-            print(f"Error parsing CSV file {csv_file}: {e}") # Include the error message
-        except Exception as e:
-            # Handle any other unexpected errors during file processing.
-            print(f"An unexpected error occurred processing {csv_file}: {e}")
+            pd.read_csv(csv_file).to_excel(excel_file, index=False)
+            print(f"Converted: {csv_file.name} -> {excel_file}")
+            converted += 1
+        except pd.errors.ParserError as exc:
+            print(f"Error parsing {csv_file.name}: {exc}", file=sys.stderr)
+        except Exception as exc:  # noqa: BLE001
+            print(f"Unexpected error processing {csv_file.name}: {exc}", file=sys.stderr)
+    return converted
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Convert every CSV in a folder to .xlsx.")
+    parser.add_argument("input_folder", type=Path, help="Folder containing CSV files")
+    parser.add_argument("-o", "--output", type=Path, default=Path("excel_output"),
+                        help="Output folder (default: ./excel_output)")
+    args = parser.parse_args(argv)
+
+    if not args.input_folder.is_dir():
+        print(f"Invalid folder path: {args.input_folder}", file=sys.stderr)
+        return 1
+
+    count = convert_csv_to_excel(args.input_folder, args.output)
+    print(f"Done: {count} file(s) converted.")
+    return 0
+
 
 if __name__ == "__main__":
-    # Get the input folder path from the user.
-    csv_folder = input("Enter the path to the folder containing CSV files: ")
-
-    # Basic input validation: Check if the folder exists and is a directory.
-    if not os.path.exists(csv_folder) or not os.path.isdir(csv_folder):
-        print("Invalid folder path provided.")
-    else:
-        # Get the output folder path from the user (or use the default).
-        output_folder = input("Enter the output folder (or press Enter for 'excel_output'): ")
-        if not output_folder:
-            convert_cv_to_excel(csv_folder) # Use default output folder
-        else:
-            convert_cv_to_excel(csv_folder, output_folder)
-            
-    # Keep the console window open until the user presses Enter
-    input("Press Enter to exit.")
+    sys.exit(main())
